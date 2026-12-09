@@ -1,0 +1,679 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>المساعد الذكي للتصنيف الجمركي السوري — CLEARANCE HUB</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    body { font-family: 'Cairo', system-ui, sans-serif; background: #091229; color: #f1f5f9; }
+    .gold-grad { background: linear-gradient(135deg, #f5c451 0%, #d49b27 100%); }
+    .card { background: #101d3b; border: 1px solid #1e315c; }
+    .glass-input { background: #091229; border: 1px solid #283e70; }
+    .glass-input:focus { border-color: #f5c451; outline: none; box-shadow: 0 0 0 3px rgba(245,196,81,0.18); }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <!-- Top Bar -->
+  <header class="border-b border-slate-800/80 bg-[#0c1733]/95 sticky top-0 z-30 backdrop-blur">
+    <div class="max-w-6xl mx-auto px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl gold-grad flex items-center justify-center text-[#091229] font-black text-lg shadow">CH</div>
+        <div>
+          <div class="text-[11px] font-bold tracking-wider text-amber-400">CLEARANCE HUB • SYRIAN CUSTOMS TARIFF 2026</div>
+          <div class="text-base md:text-lg font-extrabold text-white leading-tight">المساعد الذكي للتصنيف الجمركي السوري</div>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <span id="dbStatusBadge" class="text-xs px-3 py-1.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">جاري تحميل التعرفة 2026...</span>
+        <button onclick="switchView('classifier')" id="navClassifier" class="px-3.5 py-2 rounded-xl text-xs font-bold gold-grad text-[#091229]">المصنّف الجمركي</button>
+        <button onclick="switchView('browse')" id="navBrowse" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-800 text-slate-200 hover:bg-slate-700">تصفح الفصول (98)</button>
+        <button onclick="switchView('admin')" id="navAdmin" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-800 text-amber-300 hover:bg-slate-700">لوحة الإدارة</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-6xl w-full mx-auto px-4 py-7 flex-1">
+    <!-- VIEW 1: CLASSIFIER -->
+    <section id="viewClassifier" class="space-y-6">
+      <div class="text-center max-w-3xl mx-auto">
+        <h1 class="text-2xl md:text-4xl font-black text-white">المساعد الذكي للتصنيف الجمركي السوري</h1>
+        <p class="text-slate-400 text-sm md:text-base mt-2">ابحث عن البند الجمركي باستخدام الاسم الرسمي أو التجاري أو العامي، واحصل على نتائج موثقة من التعرفة الجمركية السورية 2026 بدون تخمين.</p>
+      </div>
+
+      <!-- Search Card -->
+      <div class="card rounded-2xl p-5 shadow-2xl">
+        <div class="flex flex-col md:flex-row gap-3">
+          <input id="searchInput" type="text" class="glass-input flex-1 rounded-xl px-4 py-3.5 text-white placeholder-slate-500 text-base"
+                 placeholder="مثال: ماتور مي، براد، قطعة غيار سيارة، مضخة صناعية…"
+                 onkeydown="if(event.key==='Enter') startClassification()" />
+          <button onclick="startClassification()" class="gold-grad hover:opacity-95 text-[#091229] font-extrabold px-7 py-3.5 rounded-xl text-base transition shadow-lg">
+            تحليل وتصنيف السلعة
+          </button>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 mt-3.5">
+          <span class="text-xs text-slate-400">أمثلة اختبار سريعة:</span>
+          <button onclick="quickTest('ماتور مي')" class="text-xs px-3 py-1 rounded-full bg-slate-800/90 hover:bg-slate-700 text-amber-300 border border-slate-700">ماتور مي (عامي غامض)</button>
+          <button onclick="quickTest('براد')" class="text-xs px-3 py-1 rounded-full bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700">براد / تلاجة</button>
+          <button onclick="quickTest('متة')" class="text-xs px-3 py-1 rounded-full bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700">متة (بند مكرر)</button>
+          <button onclick="quickTest('زيت زيتون')" class="text-xs px-3 py-1 rounded-full bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700">زيت زيتون</button>
+          <button onclick="quickTest('قطعة غيار سيارة')" class="text-xs px-3 py-1 rounded-full bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700">قطعة غيار سيارة</button>
+          <button onclick="quickTest('04072100')" class="text-xs px-3 py-1 rounded-full bg-rose-950/60 hover:bg-rose-900/60 text-rose-300 border border-rose-800">04072100 (قائمة سلبية)</button>
+          <button onclick="quickTest('خيول أصيلة للأنسال')" class="text-xs px-3 py-1 rounded-full bg-emerald-950/60 hover:bg-emerald-900/60 text-emerald-300 border border-emerald-800">خيول أصيلة للأنسال</button>
+        </div>
+      </div>
+
+      <!-- Results Container -->
+      <div id="resultContainer" class="hidden space-y-5"></div>
+    </section>
+
+    <!-- VIEW 2: BROWSE 98 CHAPTERS -->
+    <section id="viewBrowse" class="hidden space-y-5">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-xl font-extrabold text-white">تصفح الفصول والبنود الجمركية السورية 2026</h2>
+          <p class="text-xs text-slate-400">مستخرجة بالكامل من الملف الرسمي tariff-2026.pdf (199 صفحة — 6,333 سطراً)</p>
+        </div>
+        <select id="chapterSelect" onchange="renderChapterTable()" class="glass-input rounded-xl px-4 py-2.5 text-sm text-white max-w-md w-full"></select>
+      </div>
+      <div class="card rounded-2xl p-4 overflow-x-auto">
+        <table class="w-full text-sm text-right">
+          <thead class="text-xs text-slate-400 border-b border-slate-800">
+            <tr><th class="py-2.5 px-2">البند</th><th class="py-2.5 px-2">الوصف الرسمي</th><th class="py-2.5 px-2">الوحدة</th><th class="py-2.5 px-2">الرسم</th><th class="py-2.5 px-2">بدل خدمات</th><th class="py-2.5 px-2">تصدير</th><th class="py-2.5 px-2">ملاحظات</th><th class="py-2.5 px-2">ص</th></tr>
+          </thead>
+          <tbody id="chapterTableBody" class="divide-y divide-slate-800/70"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- VIEW 3: ADMIN PANEL -->
+    <section id="viewAdmin" class="hidden space-y-6">
+      <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <div class="card rounded-2xl p-4"><div class="text-xs text-slate-400">إجمالي السطور المستخرجة</div><div id="statTotal" class="text-2xl font-black text-white mt-1">—</div></div>
+        <div class="card rounded-2xl p-4"><div class="text-xs text-slate-400">البنود النهائية للتصريح</div><div id="statDeclarable" class="text-2xl font-black text-emerald-400 mt-1">—</div></div>
+        <div class="card rounded-2xl p-4"><div class="text-xs text-slate-400">قائمة سلبية / #VALUE!</div><div id="statProhibited" class="text-2xl font-black text-rose-400 mt-1">—</div></div>
+        <div class="card rounded-2xl p-4"><div class="text-xs text-slate-400">بنود موسومة للمراجعة</div><div id="statReview" class="text-2xl font-black text-amber-400 mt-1">—</div></div>
+      </div>
+
+      <div class="flex flex-wrap gap-2">
+        <button onclick="showAdminTab('review')" id="admTabReview" class="px-4 py-2 rounded-xl text-xs font-bold gold-grad text-[#091229]">قائمة البنود للمراجعة (482)</button>
+        <button onclick="showAdminTab('synonyms')" id="admTabSyn" class="px-4 py-2 rounded-xl text-xs font-bold bg-slate-800 text-slate-200">إدارة المرادفات السورية</button>
+        <button onclick="showAdminTab('audit')" id="admTabAudit" class="px-4 py-2 rounded-xl text-xs font-bold bg-slate-800 text-slate-200">سجل تدقيق التصنيفات (Supabase)</button>
+      </div>
+
+      <div id="adminTabContent" class="card rounded-2xl p-5 overflow-x-auto"></div>
+    </section>
+  </main>
+
+  <footer class="border-t border-slate-800/80 py-4 text-center text-xs text-slate-500">
+    CLEARANCE HUB • نظام التصنيف الجمركي السوري الموثق (التعرفة الجمركية السورية 2026 — tariff-2026.pdf) • النتائج استرشادية موثقة وتخضع للتدقيق القانوني النهائي.
+  </footer>
+
+<script>
+// ============================================================================
+// Supabase Live Connection (Pre-configured for your project)
+// ============================================================================
+const SUPABASE_URL = "https://llosboxaodvgmbcunuvm.supabase.co";
+const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_y0IPc-g3t8QqStstM9szmw_zz6VeYY-";
+const supabaseClient = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY) : null;
+
+let TARIFF_DATA = { chapters: {}, items: [] };
+let BY_CODE = new Map();
+let BY_KEY = new Map();
+let CURRENT_QUERY = "";
+let CURRENT_ANSWERS = {};
+let LOCAL_AUDIT = [];
+
+const COMPLETENESS_META = {
+  initially_sufficient: { label: "معلومات كافية مبدئياً", cls: "bg-emerald-500/20 text-emerald-300 border-emerald-500/40" },
+  needs_more_specs: { label: "يحتاج إلى مواصفات إضافية", cls: "bg-amber-500/20 text-amber-300 border-amber-500/40" },
+  conflicting_headings: { label: "توجد بنود متعارضة", cls: "bg-orange-500/20 text-orange-300 border-orange-500/40" },
+  needs_specialist_review: { label: "يحتاج إلى مراجعة مختص", cls: "bg-rose-500/20 text-rose-300 border-rose-500/40" },
+  inconclusive: { label: "التصنيف غير محسوم", cls: "bg-slate-600/30 text-slate-300 border-slate-500/40" }
+};
+
+function normalizeArabic(text) {
+  if (!text) return "";
+  let s = String(text).trim().toLowerCase();
+  s = s.replace(/[\u064B-\u065F\u0670\u0640]/g, "");
+  s = s.replace(/[أإآٱ]/g, "ا").replace(/ة/g, "ه").replace(/[ىی]/g, "ي").replace(/ؤ/g, "و").replace(/ئ/g, "ي");
+  const arNums = "٠١٢٣٤٥٦٧٨٩";
+  for (let i = 0; i < 10; i++) s = s.split(arNums[i]).join(String(i));
+  return s.replace(/[^\u0600-\u06FFa-z0-9\s\*]/g, " ").replace(/\s+/g, " ").trim();
+}
+
+const STOPWORDS = new Set(["من","في","على","الى","عن","او","و","مع","غير","عدا","بما","فيها","التي","الذي","هذا","هذه","ذات","ذو","ان","كانت","لا","ما","غ","م","س"]);
+function tokenize(text) {
+  return normalizeArabic(text).split(" ").map(t => (t.length > 3 && t.startsWith("ال")) ? t.slice(2) : t).filter(t => t.length >= 2 && !STOPWORDS.has(t));
+}
+
+let SYNONYMS = [
+  {
+    terms: ["ماتور مي","موتور مي","ماتور ماء","مضخة مياه","مضخه مي","water pump","مضخة مي","دينمو مي"],
+    concept: "مضخة مياه / محرك كهربائي", headings: ["8413","8501"], is_ambiguous: true,
+    questions: [{
+      key: "water_motor_type",
+      question: "هل المقصود بـ «ماتور المي»: مضخة مياه كاملة (البند 8413) أم محرك كهربائي منفصل فقط (البند 8501) أم قطعة غيار؟",
+      options: [
+        { value: "centrifugal_pump", label: "مضخة مياه كاملة تعمل بالطرد المركزي (منزلي/زراعي/صناعي)" },
+        { value: "submersible_pump", label: "مضخة غاطسة للآبار / سوائل" },
+        { value: "electric_motor", label: "محرك كهربائي منفصل فقط (بدون رأس المضخة)" },
+        { value: "pump_part", label: "أجزاء أو قطع غيار لمضخة مياه" },
+        { value: "vehicle_engine", label: "مضخة تبريد لمحرك سيارة / احتراق داخلي" }
+      ]
+    }],
+    answer_map: {
+      centrifugal_pump: { codes: ["84137000"], reason: "مضخة كاملة لضخ السوائل بالطرد المركزي تدخل صراحة في البند 84137000، ويُستبعد البند 8501 الخاص بالمحركات الكهربائية المنفصلة." },
+      submersible_pump: { codes: ["84137000","84138100"], reason: "المضخات الغاطسة ومضخات السوائل تدخل ضمن البند الرئيسي 8413 (طرد مركزي 84137000 أو مضخات أخر 84138100)." },
+      electric_motor: { codes: ["85014000","85015100"], reason: "المحرك الكهربائي المنفصل (دون جسم المضخة) يُصنّف في البند 8501 حسب نوع التيار والقدرة بالواط." },
+      pump_part: { codes: ["84139100"], reason: "أجزاء مضخات السوائل تدخل في البند 84139100 عملاً بالملاحظة (2) للقسم السادس عشر." },
+      vehicle_engine: { codes: ["84133000"], reason: "مضخات التبريد والزيت لمحركات الاحتراق الداخلي تدخل في البند 84133000." }
+    }
+  },
+  {
+    terms: ["براد","ثلاجة","تلاجة","تلاجه","ثلاجه","refrigerator","fridge","فريزر"],
+    concept: "ثلاجات ومجمدات وأجهزة تبريد", headings: ["8418"], is_ambiguous: true,
+    questions: [{
+      key: "fridge_type",
+      question: "لا تقع كل أنواع البرادات في بند واحد — ما نوع البراد بالتحديد؟",
+      options: [
+        { value: "combined_two_door", label: "براد منزلي مع فريزر بأبواب خارجية مستقلة (84181000)" },
+        { value: "domestic_compression", label: "ثلاجة منزلية عادية تعمل بالضغط (84182100)" },
+        { value: "chest_freezer", label: "فريزر / مجمدة صندوقية (84183000) أو عمودية (84184000)" },
+        { value: "commercial_display", label: "براد عرض تجاري للمحلات والسوبرماركت (84185000)" },
+        { value: "fridge_part", label: "أجزاء أو قطع غيار براد (84189900)" }
+      ]
+    }],
+    answer_map: {
+      combined_two_door: { codes: ["84181000"], reason: "الثلاجات المدمجة مع مجمدات والمجهزة بأبواب خارجية مستقلة تدخل في 84181000." },
+      domestic_compression: { codes: ["84182100"], reason: "الثلاجات المنزلية التي تعمل بالضغط تدخل في 84182100." },
+      chest_freezer: { codes: ["84183000","84184000"], reason: "المجمدات الصندوقية حتى 800 لتر تدخل في 84183000." },
+      commercial_display: { codes: ["84185000"], reason: "خزائن وواجهات العرض المبردة التجارية تدخل في 84185000." },
+      fridge_part: { codes: ["84189900"], reason: "أجزاء أجهزة التبريد تدخل في 84189900 (بينما الكومبريسور المنفصل يدخل في 84143000)." }
+    }
+  },
+  {
+    terms: ["متة","مته","ماتية","yerba mate","mate"],
+    concept: "متة (ماتية)", headings: ["0903"], is_ambiguous: true,
+    questions: [{
+      key: "mate_packaging",
+      question: "التعرفة السورية 2026 تتضمن سطرين للرمز 09030000 برسمين مختلفين — ما هي حالة تعبئة المتة؟",
+      options: [
+        { value: "mate_bulk", label: "متة دوغمة / سائب (رسم 150، بدل خدمات 50)" },
+        { value: "mate_packed", label: "متة معبأة للبيع بالتجزئة (رسم 225، بدل خدمات 75)" }
+      ]
+    }],
+    answer_map: {
+      mate_bulk: { codes: ["09030000#1"], reason: "المتة الدوغمة (السطر الأول — صفحة 20) تخضع لرسم جمركي 150 وبدل خدمات 50." },
+      mate_packed: { codes: ["09030000#2"], reason: "المتة المعبأة (السطر الثاني — صفحة 20) تخضع لرسم جمركي 225 وبدل خدمات 75." }
+    }
+  },
+  {
+    terms: ["زيت زيتون","olive oil","virgin olive oil"],
+    concept: "زيت زيتون", headings: ["1509"], is_ambiguous: true,
+    questions: [{
+      key: "olive_oil_pack",
+      question: "الرمز 15092000 متعدد السطور في التعرفة 2026 حسب نوع العبوة — ما مواصفات زيت الزيتون؟",
+      options: [
+        { value: "glass_lt2", label: "معبأ بعبوات زجاجية دون 2 لتر (رسم تصدير 50)" },
+        { value: "pet_lt5", label: "معبأ بعبوات PET دون 5 لتر (رسم تصدير 100)" },
+        { value: "extra_virgin_bulk", label: "زيت زيتون بكر ممتاز العصرة الأولى (رسم تصدير 200)" },
+        { value: "virgin_std", label: "زيت زيتون بكر عادي (15093000)" }
+      ]
+    }],
+    answer_map: {
+      glass_lt2: { codes: ["15092000#1"], reason: "زيت الزيتون المعبأ بعبوات زجاجية دون 2 لتر له سطر خاص في الصفحة 25." },
+      pet_lt5: { codes: ["15092000#2"], reason: "زيت الزيتون المعبأ بعبوات PET دون 5 لتر في الصفحة 25." },
+      extra_virgin_bulk: { codes: ["15092000#3"], reason: "زيت الزيتون البكر الممتاز (العصرة الأولى) في الصفحة 25." },
+      virgin_std: { codes: ["15093000"], reason: "زيت الزيتون البكر العادي يدخل في 15093000." }
+    }
+  },
+  {
+    terms: ["قطعة غيار سيارة","قطع غيار سيارة","قطع غيار سيارات","car spare part"],
+    concept: "أجزاء وقطع غيار مركبات", headings: ["8708","8409","4016","8511","7318"], is_ambiguous: true,
+    questions: [{
+      key: "car_part_nature",
+      question: "وفق الملاحظة (2) للقسم السابع عشر، لا تذهب كل قطع السيارات إلى 8708 — ما هي القطعة تحديداً؟",
+      options: [
+        { value: "chassis_brakes", label: "فرامل، دبرياج، علبة سرعة، محاور، أو قطع هيكل (8708)" },
+        { value: "engine_parts", label: "أجزاء محرك الاحتراق الداخلي (بستون، كولاس - 8409)" },
+        { value: "rubber_gasket_belt", label: "جوانات مطاطية (40169300) أو قشاط مطاطي (4010)" },
+        { value: "electrical_parts", label: "قطع كهربائية (مارش، دينامو 8511 / بطارية 8507)" },
+        { value: "general_fasteners", label: "براغي وعزقات ووردات استخدام عام (7318)" }
+      ]
+    }],
+    answer_map: {
+      chassis_brakes: { codes: ["87083000","87089900"], reason: "أجزاء الفرامل والهيكل المخصصة للمركبات تدخل في 8708." },
+      engine_parts: { codes: ["84099100","84099900"], reason: "أجزاء المحركات مستثناة من القسم 17 وتُصنّف في 8409." },
+      rubber_gasket_belt: { codes: ["40169300","40103100"], reason: "الجوانات والسيور المطاطية مستثناة من 8708 بموجب ملاحظة القسم 17 وتُصنّف في الفصل 40." },
+      electrical_parts: { codes: ["85114000","85071000"], reason: "أجهزة الإشعال وبدء الحركة تدخل في 8511 والبطاريات في 8507." },
+      general_fasteners: { codes: ["73181500"], reason: "البراغي والعزقات أصناف استخدام عام وتُصنّف في الفصل 73." }
+    }
+  },
+  {
+    terms: ["فلتر مي","فلتر ماء","فلتر مياه","water filter"],
+    concept: "آلات ترشيح وتنقية المياه", headings: ["8421"], is_ambiguous: true,
+    questions: [{
+      key: "filter_usage",
+      question: "هل فلتر المياه مخصص للاستعمال المنزلي أم الصناعي؟",
+      options: [
+        { value: "domestic_filter", label: "استعمال منزلي أو مماثل (84212110)" },
+        { value: "industrial_filter", label: "استعمال صناعي / محطات تنقية (84212190)" },
+        { value: "filter_part", label: "أجزاء وشموع فلاتر (84219900)" }
+      ]
+    }],
+    answer_map: {
+      domestic_filter: { codes: ["84212110"], reason: "البند 84212110 مخصص لآلات ترشيح وتنقية المياه للاستعمال المنزلي (صفحة 151)." },
+      industrial_filter: { codes: ["84212190"], reason: "البند 84212190 لغير الاستعمال المنزلي (صفحة 151)." },
+      filter_part: { codes: ["84219900"], reason: "أجزاء أجهزة الترشيح تدخل في 84219900." }
+    }
+  },
+  {
+    terms: ["نودلز","اندومي","إندومي","معكرونة","noodles"],
+    concept: "عجائن غذائية (نودلز / معكرونة)", headings: ["1902"], is_ambiguous: false,
+    questions: [{
+      key: "pasta_state",
+      question: "ما حالة العجائن الغذائية؟",
+      options: [
+        { value: "noodles", label: "نودلز سريعة التحضير (19023000)" },
+        { value: "uncooked_no_egg", label: "معكرونة غير مطبوخة بدون بيض (19021900)" }
+      ]
+    }],
+    answer_map: {
+      noodles: { codes: ["19023000#1"], reason: "النودلز مذكورة صراحةً في البند 19023000 (صفحة 29)." },
+      uncooked_no_egg: { codes: ["19021900"], reason: "العجائن غير المطبوخة بدون بيض في 19021900." }
+    }
+  }
+];
+
+async function initData() {
+  const badge = document.getElementById("dbStatusBadge");
+  try {
+    // 1. Check live Supabase row count
+    let sbCount = 0;
+    if (supabaseClient) {
+      const { count } = await supabaseClient.from("customs_tariff_items").select("*", { count: "exact", head: true });
+      sbCount = count || 0;
+    }
+    // 2. Load local extracted 2026 JSON (6,333 rows) for instant zero-latency search
+    const resp = await fetch("./tariff-data.json");
+    if (resp.ok) {
+      TARIFF_DATA = await resp.json();
+      indexTariffData();
+      badge.textContent = sbCount > 0
+        ? `متصل بـ Supabase (${sbCount} بنداً) + التعرفة 2026 جاهزة`
+        : `التعرفة الرسمية 2026 جاهزة (${TARIFF_DATA.items.length} سطراً) • بانتظار رفع SQL للـ Supabase`;
+      badge.className = "text-xs px-3 py-1.5 rounded-full bg-emerald-950/70 text-emerald-300 border border-emerald-700";
+      populateChapters();
+      updateAdminStats();
+    } else {
+      badge.textContent = "يرجى فتح الموقع عبر خادم محلي أو GitHub Pages لتحميل tariff-data.json";
+      badge.className = "text-xs px-3 py-1.5 rounded-full bg-amber-950/70 text-amber-300 border border-amber-700";
+    }
+  } catch (err) {
+    badge.textContent = "تعذر تحميل ملف البيانات — تأكد من وجود tariff-data.json بجانب index.html";
+  }
+}
+
+function indexTariffData() {
+  BY_CODE.clear(); BY_KEY.clear();
+  for (const it of TARIFF_DATA.items) {
+    it.norm = normalizeArabic(it.ar);
+    it.toks = new Set(tokenize(it.ar));
+    BY_KEY.set(`${it.c}#${it.v}`, it);
+    if (!BY_CODE.has(it.c)) BY_CODE.set(it.c, []);
+    BY_CODE.get(it.c).push(it);
+  }
+}
+
+function matchSynonym(q) {
+  const nq = normalizeArabic(q);
+  for (const g of SYNONYMS) {
+    for (const t of g.terms) {
+      const nt = normalizeArabic(t);
+      if (nq === nt || nq.includes(nt) || nt.includes(nq)) return g;
+    }
+  }
+  return null;
+}
+
+function hybridSearch(q, onlyDecl = true, limit = 12) {
+  const nq = normalizeArabic(q);
+  const qToks = tokenize(q);
+  const digits = q.replace(/[^0-9\*]/g, "");
+  const syn = matchSynonym(q);
+  const scored = [];
+
+  for (const it of TARIFF_DATA.items) {
+    if (onlyDecl && !it.dec) continue;
+    let sc = 0;
+    if (digits.length >= 4 && it.c.startsWith(digits)) sc = it.c === digits ? 1.0 : 0.92;
+    if (nq.length >= 3 && it.norm.includes(nq)) sc = Math.max(sc, it.norm === nq ? 0.90 : 0.82);
+    if (qToks.length && it.toks.size) {
+      let hits = 0;
+      for (const qt of qToks) {
+        if (it.toks.has(qt)) hits += 1;
+        else {
+          for (const dt of it.toks) {
+            if (dt.includes(qt) || qt.includes(dt)) { hits += 0.7; break; }
+          }
+        }
+      }
+      sc = Math.max(sc, (hits / qToks.length) * 0.78);
+    }
+    if (syn && syn.headings.includes(it.hd)) sc = Math.max(sc, 0.72);
+    if (sc >= 0.30) scored.push({ sc, it });
+  }
+  scored.sort((a, b) => b.sc - a.sc || a.it.c.localeCompare(b.it.c));
+  return scored.slice(0, limit);
+}
+
+function formatDuty(it) {
+  if (it.st === "prohibited_or_negative_list") {
+    return {
+      duty: "غير محدد / قائمة سلبية أو ممنوع (#VALUE!)",
+      service: "غير محدد (#VALUE!)",
+      exp: it.e || "غير وارد",
+      warn: "تحذير قانوني: وردت قيمة #VALUE! أمام هذا البند في التعرفة السورية 2026، ما يشير عادةً إلى القائمة السلبية أو المنع أو التقييد الخاص. لا يُعامل كرسم صفري ويلزم مراجعة مختص."
+    };
+  }
+  if (it.st === "missing_needs_review") {
+    return {
+      duty: it.d || "غير واضح في المصدر — يحتاج مراجعة",
+      service: it.s || "غير واضح",
+      exp: it.e || "غير مذكور",
+      warn: "توجد قيمة ناقصة في الملف الأصلي لهذا البند؛ يُرجى التدقيق البشري."
+    };
+  }
+  return { duty: it.d || "0", service: it.s || "0", exp: it.e || "غير مذكور", warn: null };
+}
+
+function classifyEngine(q, answers = {}) {
+  const nq = normalizeArabic(q);
+  const qToks = tokenize(q);
+  const digits = q.replace(/[^0-9\*]/g, "");
+
+  // A. Direct HS Code
+  if (/^[0-9\*]{6,10}$/.test(digits) && nq.replace(/\s/g, "").length <= 12) {
+    const exact = BY_CODE.get(digits) || [];
+    if (!exact.length) {
+      return { status: "inconclusive", item: null, questions: [], alts: [], justification: `الرمز الجمركي (${digits}) غير موجود نهائياً في قاعدة التعرفة الجمركية السورية 2026 (tariff-2026.pdf). يمتنع النظام عن اختلاق أو تخمين أي رمز.`, warnings: ["الرمز غير موجود في التعرفة الرسمية 2026."] };
+    }
+    if (!exact[0].dec) {
+      const pref = digits.replace(/\*/g, "");
+      const kids = TARIFF_DATA.items.filter(x => x.dec && x.c.startsWith(pref)).slice(0, 8);
+      return {
+        status: "needs_more_specs", item: null,
+        questions: [{ key: "child_code", question: `الرمز (${digits}) عنوان تجميعي غير قابل للتصريح المباشر — اختر البند النهائي:`, options: kids.map(k => ({ value: `${k.c}#${k.v}`, label: `${k.c} — ${k.ar}` })) }],
+        alts: kids.map(k => ({ it: k, reason: "بند فرعي نهائي تابع للعنوان التجميعي" })),
+        justification: `الرمز ${digits} بند تجميعي غير صالح للتصريح الجمركي النهائي.`, warnings: ["يلزم اختيار بند نهائي من 8 خانات."]
+      };
+    }
+    if (exact.length > 1 && !answers.variant_choice) {
+      return {
+        status: "conflicting_headings", item: null,
+        questions: [{ key: "variant_choice", question: `الرمز ${digits} مكرر في التعرفة السورية 2026 (${exact.length} سطور) — اختر السطر المطابق:`, options: exact.map(r => ({ value: String(r.v), label: `سطر ${r.v}: ${r.ar} (رسم: ${r.d || '—'})` })) }],
+        alts: exact.map(r => ({ it: r, reason: "سطر بديل يحمل نفس الرمز الجمركي في الملف الرسمي" })),
+        justification: `تم رصد ${exact.length} سطور مختلفة للرمز ${digits} في التعرفة 2026.`, warnings: ["تعدد الأسطر لنفس الرمز الجمركي."]
+      };
+    }
+    const chosen = exact.find(r => String(r.v) === String(answers.variant_choice)) || exact[0];
+    return finalizeItem(chosen, "initially_sufficient", [], "تم التطابق المباشر مع الرمز الرسمي في التعرفة الجمركية السورية 2026 والتحقق من التسلسل الهرمي.");
+  }
+
+  // Direct selection from child/conflict button
+  if (answers.child_code || answers.disambiguate) {
+    const sel = BY_KEY.get(answers.child_code || answers.disambiguate);
+    if (sel) return finalizeItem(sel, "initially_sufficient", [], "تم اعتماد البند الفرعي النهائي بناءً على تحديد المستخدم المباشر للمواصفة المطابقة.");
+  }
+
+  // B. Generic
+  const genericSet = new Set(["بضاعه","سلعه","جهاز","اله","ماده","منتج","قطعه","غرض","معدات"]);
+  if (nq.length < 2 || genericSet.has(nq) || (qToks.length === 1 && genericSet.has(qToks[0]))) {
+    return { status: "inconclusive", item: null, questions: [], alts: [], justification: "الوصف المدخل عام جداً ولا يكفي لتحديد الفصل الجمركي — يمتنع النظام عن التخمين ويطلب وصف الوظيفة الأساسية ومادة الصنع.", warnings: ["معلومات غير كافية للتصنيف."] };
+  }
+
+  // C. Synonym / Syrian colloquial
+  const syn = matchSynonym(q);
+  const cands = hybridSearch(q, true, 10);
+  if (syn) {
+    const ansKey = Object.values(answers).find(v => syn.answer_map[v]);
+    if (syn.is_ambiguous && !ansKey) {
+      return {
+        status: "needs_more_specs", item: null, questions: syn.questions,
+        alts: cands.slice(0, 6).map(x => ({ it: x.it, reason: `أحد البنود المحتملة للمفهوم «${syn.concept}» بانتظار الإجابة` })),
+        justification: `العبارة «${q}» ترتبط بالمفهوم «${syn.concept}» وتمتد على البنود (${syn.headings.join("، ")}). يمتنع النظام عن اختيار بند نهائي قبل الإجابة على الأسئلة الإضافية.`,
+        warnings: ["لا يجوز حسم التصنيف بناءً على الاسم العامي فقط — يرجى اختيار الإجابة الدقيقة أدناه."]
+      };
+    }
+    if (ansKey) {
+      const spec = syn.answer_map[ansKey];
+      const pref = spec.codes[0];
+      const prim = pref.includes("#") ? BY_KEY.get(pref) : (BY_CODE.get(pref) || []).find(x => x.dec);
+      if (prim) {
+        const alts = cands.filter(x => `${x.it.c}#${x.it.v}` !== `${prim.c}#${prim.v}`).slice(0, 5).map(x => ({ it: x.it, reason: "بند بديل مستبعد لعدم تطابقه مع المواصفات المحددة في الإجابات" }));
+        return finalizeItem(prim, "initially_sufficient", alts, spec.reason);
+      }
+    }
+  }
+
+  // D. Direct Search
+  if (!cands.length) {
+    return { status: "inconclusive", item: null, questions: [], alts: [], justification: "لم تتطابق السلعة مع أي بند رسمي في جدول التعرفة السورية 2026؛ يمتنع النظام عن اختلاق رمز جمركي.", warnings: ["يرجى إعادة صياغة الوصف بالوظيفة والمادة أو مراجعة مختص."] };
+  }
+
+  const top = cands[0];
+  const sameVars = (BY_CODE.get(top.it.c) || []).filter(x => x.dec);
+  if (sameVars.length > 1 && !answers.variant_choice) {
+    return {
+      status: "conflicting_headings", item: null,
+      questions: [{ key: "variant_choice", question: `البند الأقرب (${top.it.c}) له ${sameVars.length} سطور مختلفة في التعرفة 2026 — اختر الوصف المطابق:`, options: sameVars.map(r => ({ value: String(r.v), label: `${r.ar} (رسم: ${r.d || '—'})` })) }],
+      alts: sameVars.map(r => ({ it: r, reason: "سطر بديل يحمل نفس الرمز في التعرفة" })),
+      justification: "يتطلب البند تحديد السطر الصحيح لاختلاف الوصف أو الرسم.", warnings: ["بند مكرر في التعرفة 2026."]
+    };
+  }
+  const initSt = top.sc >= 0.72 ? "initially_sufficient" : "needs_specialist_review";
+  const alts = cands.slice(1, 6).map(x => ({ it: x.it, reason: "بند مشابه في الفصول أو البنود المجاورة؛ يختلف في المواصفة الفنية أو درجة التصنيع" }));
+  return finalizeItem(top.it, initSt, alts, `تم اختيار البند ${top.it.c} استناداً إلى التطابق المباشر مع النص الرسمي في التعرفة الجمركية السورية 2026 عملاً بالقاعدة التفسيرية العامة GRI 1.`);
+}
+
+function finalizeItem(item, status, alts, justification) {
+  const duty = formatDuty(item);
+  const warnings = [];
+  if (duty.warn) { warnings.push(duty.warn); if (status === "initially_sufficient") status = "needs_specialist_review"; }
+  if (item.rv !== "verified") { warnings.push("ملاحظة تدقيق: هذا البند موسوم للمراجعة البشرية في قاعدة البيانات بسبب نقص وحدة أو تنسيق في ملف PDF الأصلي."); if (status === "initially_sufficient") status = "needs_specialist_review"; }
+  warnings.push("تنبيه قانوني: هذا التصنيف استرشادي موثق وفق المعلومات المدخلة ونصوص التعرفة الجمركية السورية 2026، ولا يُعد قراراً جمركياً ملزماً إلا بعد التدقيق الفني والقانوني النهائي.");
+  return { status, item, questions: [], alts, justification, warnings };
+}
+
+function quickTest(text) {
+  document.getElementById("searchInput").value = text;
+  startClassification();
+}
+
+function startClassification() {
+  CURRENT_QUERY = document.getElementById("searchInput").value.trim();
+  if (!CURRENT_QUERY) return;
+  CURRENT_ANSWERS = {};
+  executeAndRender();
+}
+
+function answerQuestion(key, val) {
+  CURRENT_ANSWERS[key] = val;
+  executeAndRender();
+}
+
+async function executeAndRender() {
+  const res = classifyEngine(CURRENT_QUERY, CURRENT_ANSWERS);
+  renderResult(res);
+
+  // Save to local log & Supabase classification_audit
+  const auditRec = {
+    original_query: CURRENT_QUERY,
+    normalized_query: normalizeArabic(CURRENT_QUERY),
+    user_answers: CURRENT_ANSWERS,
+    selected_hs_code: res.item ? res.item.c : null,
+    completeness_status: res.status,
+    legal_justification: res.justification,
+    created_at: new Date().toISOString()
+  };
+  LOCAL_AUDIT.unshift(auditRec);
+  if (supabaseClient) {
+    try { await supabaseClient.from("classification_audit").insert(auditRec); } catch {}
+  }
+}
+
+function renderResult(res) {
+  const box = document.getElementById("resultContainer");
+  box.classList.remove("hidden");
+  const meta = COMPLETENESS_META[res.status] || COMPLETENESS_META.inconclusive;
+  let html = `
+    <div class="card rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+      <div class="text-sm text-slate-300">الاستفسار: <strong class="text-white">${escHtml(CURRENT_QUERY)}</strong></div>
+      <span class="px-3.5 py-1.5 rounded-full text-xs font-extrabold border ${meta.cls}">مستوى اكتمال المعلومات: ${meta.label}</span>
+    </div>`;
+
+  if (res.questions.length) {
+    html += `<div class="bg-amber-500/10 border border-amber-500/35 rounded-2xl p-5 space-y-4">
+      <div class="font-extrabold text-amber-300 text-base">أسئلة إضافية إلزامية قبل حسم البند الجمركي</div>`;
+    for (const q of res.questions) {
+      html += `<div class="space-y-2.5"><p class="text-sm text-white font-semibold">${escHtml(q.question)}</p><div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">`;
+      for (const opt of q.options) {
+        html += `<button onclick="answerQuestion('${q.key}','${escHtml(opt.value)}')" class="text-right px-4 py-3 rounded-xl bg-[#091229] hover:border-amber-400 border border-slate-700 text-sm text-slate-200 transition">${escHtml(opt.label)}</button>`;
+      }
+      html += `</div></div>`;
+    }
+    html += `</div>`;
+  }
+
+  if (res.item) {
+    const it = res.item;
+    const chTitle = TARIFF_DATA.chapters[it.ch]?.title || `الفصل ${it.ch}`;
+    const d = formatDuty(it);
+    html += `
+      <div class="card rounded-2xl p-6 border-2 border-amber-400/50 space-y-5">
+        <div class="flex flex-wrap items-start justify-between gap-4 border-b border-slate-800 pb-4">
+          <div class="max-w-2xl">
+            <div class="text-xs font-bold text-amber-400">البند الجمركي المقترح (التعرفة السورية الرسمية 2026)</div>
+            <div class="text-3xl md:text-4xl font-black tracking-widest text-white mt-1" dir="ltr">${it.c}</div>
+            <p class="text-slate-100 text-base mt-2 leading-relaxed">${escHtml(it.ar)}</p>
+            ${it.n ? `<div class="inline-block mt-2 text-xs px-3 py-1 rounded-lg bg-rose-950/60 text-rose-300 border border-rose-800">ملاحظة التعرفة: ${escHtml(it.n)}</div>` : ""}
+          </div>
+          <div class="text-xs bg-[#091229] border border-slate-800 rounded-xl p-3.5 space-y-1.5 min-w-[230px]">
+            <div>الفصل: <strong class="text-amber-300">${it.ch}</strong> — ${escHtml(chTitle)}</div>
+            <div>البند الرئيسي: <strong>${it.hd}</strong> | الوحدة: <strong>${it.u || "غير محدد"}</strong></div>
+            <div>المصدر الرسمي: <strong>tariff-2026.pdf</strong> — صفحة <strong>${it.p}</strong></div>
+            <div>نسخة التعرفة: <strong>SY-2026</strong></div>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div class="bg-[#091229] rounded-xl p-4 border border-slate-800"><div class="text-xs text-slate-400">الرسم الجمركي</div><div class="text-lg font-extrabold text-amber-300 mt-1">${escHtml(d.duty)}</div></div>
+          <div class="bg-[#091229] rounded-xl p-4 border border-slate-800"><div class="text-xs text-slate-400">بدل الخدمات</div><div class="text-lg font-extrabold text-sky-300 mt-1">${escHtml(d.service)}</div></div>
+          <div class="bg-[#091229] rounded-xl p-4 border border-slate-800"><div class="text-xs text-slate-400">رسم التصدير</div><div class="text-lg font-extrabold text-emerald-300 mt-1">${escHtml(d.exp)}</div></div>
+        </div>
+      </div>`;
+  }
+
+  html += `
+    <div class="card rounded-2xl p-5 space-y-3">
+      <div class="font-bold text-amber-300">التبرير القانوني والفني (لماذا اخترنا أو علّقنا هذا البند؟)</div>
+      <p class="text-sm text-slate-200 leading-relaxed">${escHtml(res.justification)}</p>
+      ${res.warnings.map(w => `<div class="text-xs text-amber-200 bg-amber-950/40 border border-amber-700/50 rounded-xl p-3">${escHtml(w)}</div>`).join("")}
+    </div>`;
+
+  if (res.alts.length) {
+    html += `
+      <div class="card rounded-2xl p-5">
+        <div class="font-bold text-white mb-3">بنود أخرى محتملة أو مستبعدة للمقارنة</div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-right">
+            <thead class="text-xs text-slate-400 border-b border-slate-800">
+              <tr><th class="py-2 px-2">البند</th><th class="py-2 px-2">الوصف الرسمي</th><th class="py-2 px-2">الرسم</th><th class="py-2 px-2">الصفحة</th><th class="py-2 px-2">الفرق / سبب الاستبعاد</th></tr>
+            </thead>
+            <tbody class="divide-y divide-slate-800/70">
+              ${res.alts.map(a => `<tr>
+                <td class="py-2.5 px-2 font-mono text-amber-300">${a.it.c}</td>
+                <td class="py-2.5 px-2 text-slate-200">${escHtml(a.it.ar)}</td>
+                <td class="py-2.5 px-2">${escHtml(a.it.d || "—")}</td>
+                <td class="py-2.5 px-2">ص ${a.it.p}</td>
+                <td class="py-2.5 px-2 text-xs text-slate-400">${escHtml(a.reason)}</td>
+              </tr>`).join("")}
+            </tbody>
+          </table>
+        </div>
+      </div>`;
+  }
+  box.innerHTML = html;
+}
+
+function populateChapters() {
+  const sel = document.getElementById("chapterSelect");
+  const chs = Object.keys(TARIFF_DATA.chapters).sort();
+  sel.innerHTML = chs.map(c => `<option value="${c}">الفصل ${c} — ${escHtml(TARIFF_DATA.chapters[c].title.slice(0, 70))}</option>`).join("");
+  renderChapterTable();
+}
+
+function renderChapterTable() {
+  const ch = document.getElementById("chapterSelect").value;
+  const rows = TARIFF_DATA.items.filter(x => x.ch === ch);
+  document.getElementById("chapterTableBody").innerHTML = rows.map(r => `
+    <tr class="${!r.dec ? 'bg-slate-900/70 text-amber-200 font-bold' : ''}">
+      <td class="py-2 px-2 font-mono text-amber-300">${r.c}</td>
+      <td class="py-2 px-2">${escHtml(r.ar)}</td>
+      <td class="py-2 px-2 text-xs">${r.u || "—"}</td>
+      <td class="py-2 px-2 ${r.st==='prohibited_or_negative_list'?'text-rose-400 font-bold':''}">${escHtml(r.d || "—")}</td>
+      <td class="py-2 px-2">${escHtml(r.s || "—")}</td>
+      <td class="py-2 px-2">${escHtml(r.e || "—")}</td>
+      <td class="py-2 px-2 text-xs text-rose-300">${escHtml(r.n || "")}</td>
+      <td class="py-2 px-2 text-xs text-slate-400">${r.p}</td>
+    </tr>`).join("");
+}
+
+function updateAdminStats() {
+  document.getElementById("statTotal").textContent = TARIFF_DATA.items.length.toLocaleString("en");
+  document.getElementById("statDeclarable").textContent = TARIFF_DATA.items.filter(x => x.dec).length.toLocaleString("en");
+  document.getElementById("statProhibited").textContent = TARIFF_DATA.items.filter(x => x.st === "prohibited_or_negative_list").length.toLocaleString("en");
+  document.getElementById("statReview").textContent = TARIFF_DATA.items.filter(x => x.rv !== "verified").length.toLocaleString("en");
+  showAdminTab("review");
+}
+
+async function showAdminTab(tab) {
+  const box = document.getElementById("adminTabContent");
+  if (tab === "review") {
+    const flagged = TARIFF_DATA.items.filter(x => x.rv !== "verified").slice(0, 120);
+    box.innerHTML = `<div class="text-xs text-slate-400 mb-3">عرض أول ${flagged.length} بند موسوم للمراجعة (قائمة سلبية #VALUE! أو وحدة ناقصة في PDF)</div>
+      <table class="w-full text-sm text-right"><thead class="text-xs text-slate-400 border-b border-slate-800">
+      <tr><th class="py-2">البند</th><th class="py-2">الوصف</th><th class="py-2">الرسم</th><th class="py-2">الملاحظة</th><th class="py-2">ص</th></tr></thead>
+      <tbody class="divide-y divide-slate-800">${flagged.map(r => `<tr><td class="py-2 font-mono text-amber-300">${r.c}</td><td class="py-2">${escHtml(r.ar)}</td><td class="py-2 text-rose-400">${escHtml(r.d || "ناقص")}</td><td class="py-2 text-xs">${escHtml(r.n || "—")}</td><td class="py-2">${r.p}</td></tr>`).join("")}</tbody></table>`;
+  } else if (tab === "synonyms") {
+    box.innerHTML = `<table class="w-full text-sm text-right"><thead class="text-xs text-slate-400 border-b border-slate-800">
+      <tr><th class="py-2">المفهوم الموحد</th><th class="py-2">المرادفات واللهجة السورية</th><th class="py-2">البنود المرشحة</th><th class="py-2">يتطلب أسئلة؟</th></tr></thead>
+      <tbody class="divide-y divide-slate-800">${SYNONYMS.map(s => `<tr><td class="py-2 font-bold text-amber-300">${escHtml(s.concept)}</td><td class="py-2 text-xs">${escHtml(s.terms.join("، "))}</td><td class="py-2 font-mono">${s.headings.join(", ")}</td><td class="py-2">${s.is_ambiguous ? "نعم (إلزامي)" : "اختياري"}</td></tr>`).join("")}</tbody></table>`;
+  } else if (tab === "audit") {
+    let rows = LOCAL_AUDIT;
+    if (supabaseClient) {
+      const { data } = await supabaseClient.from("classification_audit").select("*").order("created_at", { ascending: false }).limit(50);
+      if (data && data.length) rows = data;
+    }
+    box.innerHTML = rows.length
+      ? `<table class="w-full text-sm text-right"><thead class="text-xs text-slate-400 border-b border-slate-800"><tr><th class="py-2">الاستفسار</th><th class="py-2">البند</th><th class="py-2">حالة الاكتمال</th><th class="py-2">التاريخ</th></tr></thead><tbody class="divide-y divide-slate-800">${rows.map(a => `<tr><td class="py-2">${escHtml(a.original_query)}</td><td class="py-2 font-mono text-amber-300">${a.selected_hs_code || "غير محسوم"}</td><td class="py-2 text-xs">${COMPLETENESS_META[a.completeness_status]?.label || a.completeness_status}</td><td class="py-2 text-xs text-slate-400">${String(a.created_at||"").slice(0,16).replace("T"," ")}</td></tr>`).join("")}</tbody></table>`
+      : `<div class="text-sm text-slate-400 py-6 text-center">لا توجد عمليات تصنيف مسجلة بعد — جرّب تصنيف سلعة لتُسجّل تلقائياً في Supabase.</div>`;
+  }
+}
+
+function switchView(v) {
+  ["Classifier", "Browse", "Admin"].forEach(n => {
+    document.getElementById("view" + n).classList.toggle("hidden", n.toLowerCase() !== v);
+  });
+}
+
+function escHtml(s) {
+  return String(s ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+}
+
+initData();
+</script>
+</body>
+</html>
