@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>المساعد الذكي للتصنيف الجمركي السوري V2 — CLEARANCE HUB</title>
+  <title>المساعد الذكي للتصنيف الجمركي السوري V2.5 + Gemini AI — CLEARANCE HUB</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
@@ -43,7 +43,7 @@
       <div class="flex items-center gap-3">
         <div class="w-10 h-10 rounded-xl gold-grad flex items-center justify-center text-[#091229] font-black text-lg shadow">CH</div>
         <div>
-          <div class="text-[11px] font-bold tracking-wider text-amber-400">CLEARANCE HUB • SYRIAN HS 2026 • ENGINE V2</div>
+          <div class="text-[11px] font-bold tracking-wider text-amber-400">CLEARANCE HUB • SYRIAN HS 2026 • ENGINE V2.5 + GEMINI AI</div>
           <div class="text-base md:text-lg font-extrabold text-white leading-tight">المساعد الذكي للتصنيف الجمركي السوري</div>
         </div>
       </div>
@@ -75,13 +75,26 @@
                    onkeydown="if(event.key==='Enter'){hideSuggestions(); startClassification();}" />
             <div id="suggestBox" class="hidden absolute left-0 right-0 top-full mt-1.5 bg-[#0c1733] border border-slate-700 rounded-xl shadow-2xl z-40 max-h-72 overflow-y-auto divide-y divide-slate-800"></div>
           </div>
-          <button onclick="hideSuggestions(); startClassification()" class="gold-grad hover:opacity-95 text-[#091229] font-extrabold px-7 py-3.5 rounded-xl text-base transition shadow-lg shrink-0">
+          <button onclick="hideSuggestions(); startClassification(false)" class="gold-grad hover:opacity-95 text-[#091229] font-extrabold px-6 py-3.5 rounded-xl text-base transition shadow-lg shrink-0">
             تحليل وتصنيف السلعة
+          </button>
+          <button onclick="hideSuggestions(); startClassification(true)" title="إرسال الوصف مباشرة لـ Gemini AI ومطابقته مع جدول 2026" class="px-5 py-3.5 rounded-xl text-sm font-extrabold bg-indigo-600 hover:bg-indigo-500 text-white border border-indigo-400/50 transition shadow-lg shrink-0">
+            ✨ تحليل بـ Gemini AI
           </button>
         </div>
 
-        <div class="flex flex-wrap items-center gap-2 mt-3.5">
+        <div class="flex flex-wrap items-center justify-between gap-2 mt-3 pt-2.5 border-t border-slate-800/70">
+          <label class="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
+            <input id="autoAiToggle" type="checkbox" checked class="w-4 h-4 accent-indigo-500 rounded" />
+            <span>استدعاء <strong>Gemini AI المجاني</strong> تلقائياً عند عدم وجود تطابق محلي حاسم (مع توثيق 100% من جدول 2026)</span>
+          </label>
+          <span id="aiEngineStatus" class="text-[11px] px-2.5 py-0.5 rounded-full bg-indigo-950/70 text-indigo-300 border border-indigo-700/60">Gemini AI جاهز عبر Supabase</span>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 mt-3">
           <span class="text-xs text-slate-400">أمثلة اختبار سريعة:</span>
+          <button onclick="quickTest('قشطة معلبة')" class="text-xs px-3 py-1 rounded-full bg-indigo-950/80 hover:bg-indigo-900 text-indigo-200 border border-indigo-600/70">✨ قشطة معلبة (تجربة AI)</button>
+          <button onclick="quickTest('ماكينة حلاقة كهربائية')" class="text-xs px-3 py-1 rounded-full bg-indigo-950/80 hover:bg-indigo-900 text-indigo-200 border border-indigo-600/70">✨ ماكينة حلاقة (AI)</button>
           <button onclick="quickTest('موبايل')" class="text-xs px-3 py-1 rounded-full bg-slate-800/90 hover:bg-slate-700 text-amber-300 border border-slate-700">موبايل (4 شرائح)</button>
           <button onclick="quickTest('سيارة')" class="text-xs px-3 py-1 rounded-full bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700">سيارة (سعة المحرك)</button>
           <button onclick="quickTest('بطارية')" class="text-xs px-3 py-1 rounded-full bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700">بطارية</button>
@@ -162,6 +175,9 @@ let TOKEN_IDF = new Map();
 let CURRENT_QUERY = "";
 let CURRENT_ANSWERS = {};
 let LOCAL_AUDIT = [];
+let LAST_AI_RESPONSE = null;
+let FORCE_AI_MODE = false;
+const EDGE_AI_URL = `${SUPABASE_URL}/functions/v1/classify-ai`;
 
 const COMPLETENESS_META = {
   initially_sufficient: { label: "معلومات كافية مبدئياً (مطابقة موثّقة)", cls: "bg-emerald-500/20 text-emerald-300 border-emerald-500/40" },
@@ -694,7 +710,7 @@ async function initData() {
       TARIFF_DATA = await resp.json();
       indexTariffData();
       badge.textContent = sbCount > 0
-        ? `متصل بـ Supabase (${sbCount} بنداً) • المحرك V2 جاهز`
+        ? `متصل بـ Supabase (${sbCount} بنداً) • المحرك V2.5 + AI جاهز`
         : `التعرفة 2026 V2 جاهزة (${TARIFF_DATA.items.length} سطراً)`;
       badge.className = "text-xs px-3 py-1.5 rounded-full bg-emerald-950/70 text-emerald-300 border border-emerald-700";
       populateChapters();
@@ -710,13 +726,15 @@ async function initData() {
 function quickTest(text) {
   hideSuggestions();
   document.getElementById("searchInput").value = text;
-  startClassification();
+  startClassification(false);
 }
 
-function startClassification() {
+function startClassification(forceAi = false) {
   CURRENT_QUERY = document.getElementById("searchInput").value.trim();
   if (!CURRENT_QUERY) return;
   CURRENT_ANSWERS = {};
+  LAST_AI_RESPONSE = null;
+  FORCE_AI_MODE = Boolean(forceAi);
   executeAndRender();
 }
 
@@ -730,10 +748,274 @@ function printCertificate() {
   window.print();
 }
 
-async function executeAndRender() {
-  const res = classifyEngineV2(CURRENT_QUERY, CURRENT_ANSWERS);
-  renderResult(res);
+function renderAiLoading(query) {
+  const box = document.getElementById("resultContainer");
+  box.classList.remove("hidden");
+  box.innerHTML = `
+    <div class="card rounded-2xl p-8 text-center space-y-3 border border-indigo-500/50">
+      <div class="inline-block w-9 h-9 border-4 border-indigo-400 border-t-transparent rounded-full animate-spin"></div>
+      <div class="text-base font-extrabold text-indigo-300">✨ جاري تحليل «${escHtml(query)}» عبر Gemini AI ومطابقته مع التعرفة السورية 2026...</div>
+      <div class="text-xs text-slate-400">يقوم الذكاء الاصطناعي بترجمة الوصف إلى بنود النظام المنسق، ثم يجلب النظام الرموز والرسوم الرسمية حصراً من جدول الـ 6,333 بنداً.</div>
+    </div>`;
+}
 
+function findDeclarableByPrefix(prefix) {
+  const p = String(prefix || "").replace(/[^0-9]/g, "");
+  if (p.length < 4) return [];
+  let matches = TARIFF_DATA.items.filter(x => x.dec && x.c.startsWith(p));
+  if (!matches.length && p.length > 4) {
+    matches = TARIFF_DATA.items.filter(x => x.dec && x.c.startsWith(p.slice(0, 4)));
+  }
+  return matches;
+}
+
+function groundGeminiResponse(ai, modelUsed, answers) {
+  const aiTag = `Gemini AI (${modelUsed}) + توثيق التعرفة السورية 2026`;
+
+  // 1. Direct click on a real SY-2026 item key
+  if (answers.direct_pick) {
+    const picked = BY_KEY.get(answers.direct_pick);
+    if (picked) {
+      const siblings = TARIFF_DATA.items.filter(x => x.dec && x.hd === picked.hd && `${x.c}#${x.v}` !== `${picked.c}#${picked.v}`).slice(0, 6);
+      const fin = finalizeItem(
+        picked, "initially_sufficient",
+        siblings.map(s => ({ it: s, reason: `بند شقيق ضمن البند الرئيسي ${picked.hd}` })),
+        `[تحليل ${aiTag}] ${ai.reasoning_ar} — تم تأكيد البند الرسمي ${picked.c} (صفحة ${picked.p}).`
+      );
+      fin.sourceBadge = aiTag;
+      return fin;
+    }
+  }
+
+  // Gather ALL verified SY-2026 candidate rows from Gemini's 6-digit & 4-digit prefixes
+  const allGrounded = [];
+  const seenKeys = new Set();
+  const pushItem = (it, why) => {
+    const k = `${it.c}#${it.v}`;
+    if (!seenKeys.has(k)) { seenKeys.add(k); allGrounded.push({ it, reason: why }); }
+  };
+
+  for (const p6 of (ai.candidate_subheadings_6 || [])) {
+    for (const it of findDeclarableByPrefix(p6).slice(0, 6)) {
+      pushItem(it, `مطابقة بند فرعي ${p6} مقترح من Gemini AI (${ai.official_arabic_name})`);
+    }
+  }
+  if (allGrounded.length < 3) {
+    for (const h4 of (ai.candidate_headings || [])) {
+      for (const it of findDeclarableByPrefix(h4).slice(0, 6)) {
+        pushItem(it, `ضمن البند الرئيسي ${h4} المقترح من Gemini AI`);
+      }
+    }
+  }
+  // Also supplement with V2 search using Gemini's formal Arabic keywords if prefixes were empty
+  if (!allGrounded.length && (ai.search_keywords_ar || []).length) {
+    for (const hit of hybridSearchV2(ai.search_keywords_ar.join(" "), true, 8)) {
+      pushItem(hit.it, `مطابقة عبر المصطلحات الجمركية الرسمية المستخرجة بـ Gemini AI`);
+    }
+  }
+
+  // 2. If user clicked one of Gemini's clarification options
+  if (answers.ai_choice) {
+    const chosenOpt = (ai.clarification_options || []).find(o => o.value === answers.ai_choice);
+    if (chosenOpt) {
+      const matchedRows = findDeclarableByPrefix(chosenOpt.target_prefix);
+      if (matchedRows.length === 1) {
+        const prim = matchedRows[0];
+        const alts = allGrounded.filter(a => `${a.it.c}#${a.it.v}` !== `${prim.c}#${prim.v}`).slice(0, 6);
+        const fin = finalizeItem(
+          prim, "initially_sufficient", alts,
+          `[تحليل ${aiTag}] بناءً على اختيارك (${chosenOpt.label})، يطابق البند الرسمي ${prim.c} في التعرفة السورية 2026 (صفحة ${prim.p}). ${ai.reasoning_ar}`
+        );
+        fin.sourceBadge = aiTag;
+        return fin;
+      } else if (matchedRows.length > 1) {
+        // Multiple Syrian 8-digit national lines under this 6-digit prefix -> let user pick exact Syrian line!
+        return {
+          status: "conflicting_headings",
+          sourceBadge: aiTag,
+          item: null,
+          questions: [{
+            key: "direct_pick",
+            question: `اخترت «${chosenOpt.label}»، وفي التعرفة السورية 2026 يوجد ${matchedRows.length} تفريعات وطنية (8 خانات) تحت البند ${chosenOpt.target_prefix} — اختر السطر الأدق:`,
+            options: matchedRows.slice(0, 10).map(r => ({
+              value: `${r.c}#${r.v}`,
+              label: `${r.c}${r.v > 1 ? ' (سطر ' + r.v + ')' : ''} — ${r.ar.slice(0, 85)} | رسم: ${r.d || '—'}`
+            }))
+          }],
+          alts: matchedRows.slice(0, 10).map(r => ({ it: r, reason: `تفريع سوري رسمي ضمن ${chosenOpt.target_prefix}` })),
+          justification: `[تحليل ${aiTag}] ${ai.reasoning_ar}`,
+          warnings: ["توجد عدة سطور أو تفريعات وطنية في جدول 2026 لهذا البند — اختر السطر المطابق تماماً."]
+        };
+      }
+    }
+  }
+
+  // 3. If Gemini requests clarification -> enrich options with real SY-2026 codes & duties!
+  if (ai.needs_clarification && (ai.clarification_options || []).length > 0) {
+    const enrichedOpts = ai.clarification_options.map(opt => {
+      const m = findDeclarableByPrefix(opt.target_prefix);
+      const codePreview = m.length === 1
+        ? ` [${m[0].c} • رسم: ${m[0].d || '—'}]`
+        : (m.length > 1 ? ` [${opt.target_prefix}.. • ${m.length} تفريعات]` : "");
+      return { value: opt.value, label: `${opt.label}${codePreview}` };
+    });
+    return {
+      status: "needs_more_specs",
+      sourceBadge: aiTag,
+      item: null,
+      questions: [{
+        key: "ai_choice",
+        question: ai.clarification_question || `فهم Gemini AI أن السلعة تتبع «${ai.official_arabic_name}» — حدد المواصفة الدقيقة لحسم البند:`,
+        options: enrichedOpts
+      }],
+      alts: allGrounded.slice(0, 8),
+      justification: `[تحليل ${aiTag}] التسمية الجمركية الرسمية: «${ai.official_arabic_name}». ${ai.reasoning_ar}`,
+      warnings: ["تم تحديد الفصول والبنود عبر Gemini AI وربطها بالجدول الرسمي 2026 — اختر المواصفة أعلاه لإظهار البند النهائي (8 خانات) والرسم."]
+    };
+  }
+
+  // 4. Gemini says unambiguous -> resolve top 6-digit prefix against SY-2026
+  if ((ai.candidate_subheadings_6 || []).length > 0) {
+    const primMatches = findDeclarableByPrefix(ai.candidate_subheadings_6[0]);
+    if (primMatches.length === 1) {
+      const prim = primMatches[0];
+      const alts = allGrounded.filter(a => `${a.it.c}#${a.it.v}` !== `${prim.c}#${prim.v}`).slice(0, 6);
+      const fin = finalizeItem(
+        prim, "initially_sufficient", alts,
+        `[تحليل ${aiTag}] التسمية الرسمية: «${ai.official_arabic_name}». ${ai.reasoning_ar}`
+      );
+      fin.sourceBadge = aiTag;
+      return fin;
+    } else if (primMatches.length > 1) {
+      return {
+        status: "conflicting_headings",
+        sourceBadge: aiTag,
+        item: null,
+        questions: [{
+          key: "direct_pick",
+          question: `حدد Gemini AI البند الفرعي ${ai.candidate_subheadings_6[0]} (${ai.official_arabic_name}) — اختر التفريع الوطني السوري المطابق:`,
+          options: primMatches.slice(0, 10).map(r => ({
+            value: `${r.c}#${r.v}`,
+            label: `${r.c}${r.v > 1 ? ' (سطر ' + r.v + ')' : ''} — ${r.ar.slice(0, 85)} | رسم: ${r.d || '—'}`
+          }))
+        }],
+        alts: primMatches.slice(0, 10).map(r => ({ it: r, reason: `تفريع سوري رسمي ضمن ${ai.candidate_subheadings_6[0]}` })),
+        justification: `[تحليل ${aiTag}] ${ai.reasoning_ar}`,
+        warnings: ["اختر السطر الوطني السوري المطابق لتأكيد الرسم الجمركي."]
+      };
+    }
+  }
+
+  // Fallback if grounded items exist
+  if (allGrounded.length > 0) {
+    return {
+      status: "needs_more_specs",
+      sourceBadge: aiTag,
+      item: null,
+      questions: [{
+        key: "direct_pick",
+        question: `رشّح Gemini AI البنود التالية لـ «${ai.official_arabic_name}» من التعرفة السورية 2026 — اختر البند الأدق:`,
+        options: allGrounded.slice(0, 8).map(a => ({
+          value: `${a.it.c}#${a.it.v}`,
+          label: `${a.it.c} (فصل ${a.it.ch}) — ${a.it.ar.slice(0, 80)} | رسم: ${a.it.d || '—'}`
+        }))
+      }],
+      alts: allGrounded.slice(0, 8),
+      justification: `[تحليل ${aiTag}] ${ai.reasoning_ar}`,
+      warnings: ["اختر البند المطابق من القائمة الرسمية أعلاه."]
+    };
+  }
+
+  return {
+    status: "inconclusive",
+    sourceBadge: aiTag,
+    item: null,
+    questions: [],
+    alts: [],
+    justification: `[تحليل ${aiTag}] ${ai.reasoning_ar || "لم يُعثر على بند مطابق في الجدول المحلي للبنود المقترحة."}`,
+    warnings: ["لم تطابق البنود المقترحة سطراً نهائياً في جدول 2026؛ يرجى تعديل الوصف أو مراجعة مختص."]
+  };
+}
+
+async function callGeminiEdgeFunction(query) {
+  const aiBadge = document.getElementById("aiEngineStatus");
+  try {
+    const resp = await fetch(EDGE_AI_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "apikey": SUPABASE_PUBLISHABLE_KEY,
+        "Authorization": `Bearer ${SUPABASE_PUBLISHABLE_KEY}`
+      },
+      body: JSON.stringify({ query })
+    });
+    if (!resp.ok) {
+      const txt = await resp.text().catch(() => "");
+      if (resp.status === 404) {
+        return { ok: false, message: "الدالة الخلفية classify-ai غير منشورة بعد على Supabase (HTTP 404). اتبع خطوة نشر Edge Function في لوحة Supabase." };
+      }
+      if (resp.status === 401) {
+        return { ok: false, message: "تم رفض الاتصال (HTTP 401): يرجى تعطيل خيار Verify JWT في إعدادات الدالة classify-ai داخل Supabase." };
+      }
+      return { ok: false, message: `خطأ اتصال بـ Supabase Edge Function (HTTP ${resp.status}): ${txt.slice(0, 140)}` };
+    }
+    const data = await resp.json();
+    if (data.ok && aiBadge) {
+      aiBadge.textContent = `✨ متصل بـ ${data.model_used} (مجاني)`;
+      aiBadge.className = "text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-950/70 text-emerald-300 border border-emerald-700/60";
+    }
+    return data;
+  } catch (e) {
+    return { ok: false, message: `تعذر الاتصال بـ Supabase Edge Function: ${e.message}` };
+  }
+}
+
+async function executeAndRender() {
+  // If we already have a Gemini AI response for this query and the user just clicked an option -> resolve instantly in 0ms!
+  if (LAST_AI_RESPONSE && (CURRENT_ANSWERS.ai_choice || CURRENT_ANSWERS.direct_pick)) {
+    const grounded = groundGeminiResponse(LAST_AI_RESPONSE.ai, LAST_AI_RESPONSE.model_used, CURRENT_ANSWERS);
+    renderResult(grounded);
+    logAudit(grounded);
+    return;
+  }
+
+  const localRes = classifyEngineV2(CURRENT_QUERY, CURRENT_ANSWERS);
+  const autoAi = document.getElementById("autoAiToggle")?.checked;
+  const digitsOnly = /^[0-9\*]{6,10}$/.test(CURRENT_QUERY.replace(/[^0-9\*]/g, "")) && normalizeArabic(CURRENT_QUERY).replace(/\s/g, "").length <= 12;
+  const hasMarketKb = Boolean(matchMarketKB(CURRENT_QUERY));
+
+  // Decide whether to call Gemini Free AI:
+  // 1) User clicked the explicit "✨ تحليل بـ Gemini AI" button, OR
+  // 2) Auto-AI is ON, query is NOT a direct HS code, NOT a verified Market KB category, and local V2 couldn't resolve cleanly!
+  const shouldCallAi = !digitsOnly && (
+    FORCE_AI_MODE ||
+    (autoAi && !hasMarketKb && (localRes.status === "inconclusive" || localRes.status === "needs_more_specs" || localRes.status === "conflicting_headings"))
+  );
+
+  let finalRes = localRes;
+  if (shouldCallAi) {
+    renderAiLoading(CURRENT_QUERY);
+    const aiData = await callGeminiEdgeFunction(CURRENT_QUERY);
+    if (aiData && aiData.ok && aiData.ai) {
+      LAST_AI_RESPONSE = aiData;
+      finalRes = groundGeminiResponse(aiData.ai, aiData.model_used, CURRENT_ANSWERS);
+    } else {
+      // Graceful fallback to local V2 + show clear diagnostic note
+      finalRes = localRes;
+      finalRes.warnings = [
+        `ملاحظة Gemini AI: ${aiData?.message || "تعذر الاتصال بالذكاء الاصطناعي — تم عرض نتيجة المحرك المحلي V2."}`,
+        ...(localRes.warnings || [])
+      ];
+    }
+  } else {
+    finalRes.sourceBadge = "المحرك المحلي V2 (فوري • 0 API)";
+  }
+
+  renderResult(finalRes);
+  logAudit(finalRes);
+}
+
+async function logAudit(res) {
   const auditRec = {
     original_query: CURRENT_QUERY,
     normalized_query: normalizeArabic(CURRENT_QUERY),
@@ -758,6 +1040,7 @@ function renderResult(res) {
     <div class="card rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
       <div class="text-sm text-slate-300">نتيجة تحليل: <strong class="text-white">${escHtml(CURRENT_QUERY)}</strong></div>
       <div class="flex flex-wrap items-center gap-2">
+        ${res.sourceBadge ? `<span class="px-3 py-1.5 rounded-full text-[11px] font-bold bg-indigo-950/80 text-indigo-300 border border-indigo-700/60">${escHtml(res.sourceBadge)}</span>` : ""}
         <span class="px-3.5 py-1.5 rounded-full text-xs font-extrabold border ${meta.cls}">${meta.label}</span>
         ${res.item ? `<button onclick="printCertificate()" class="no-print px-3.5 py-1.5 rounded-full text-xs font-bold bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-500/40 transition">طباعة / تصدير شهادة PDF</button>` : ""}
       </div>
